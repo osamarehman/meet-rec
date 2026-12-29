@@ -1,0 +1,73 @@
+#!/bin/bash
+# meet-rec: record a call from any app as separate tracks, then transcribe it.
+# Tracks: 1 = everyone mixed, 2 = your mic, 3 = what the computer plays.
+set -u
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/meet-rec.conf"
+DIR="$HOME/Videos/Meetings"
+MIC=""
+# shellcheck source=/dev/null
+[ -r "$CONF" ] && . "$CONF"
+UNIT=meet-rec
+
+usage() { echo "Usage: meet-rec start | stop | status | transcribe [file]"; }
+active() { systemctl --user is-active -q "$UNIT"; }
+latest() {
+  local f newest=""
+  for f in "$DIR"/*.mka; do
+    [ -e "$f" ] || continue
+    if [ -z "$newest" ] || [ "$f" -nt "$newest" ]; then newest="$f"; fi
+  done
+  [ -n "$newest" ] && printf '%s\n' "$newest"
+}
+
+start() {
+  active && { echo "Already recording: $(latest)"; exit 1; }
+  mkdir -p "$DIR" || exit 1
+  local mic="$MIC" out file
+  if [ -n "$mic" ] && ! pactl list short sources | cut -f2 | grep -qxF -- "$mic"; then
+    echo "Mic '$mic' not found, using the default mic." >&2
+    mic=""
+  fi
+  [ -n "$mic" ] || mic=$(pactl get-default-source)
+  out="$(pactl get-default-sink).monitor"
+  file="$DIR/Meet $(date '+%Y-%m-%d %H-%M-%S').mka"
+  # A user service keeps recording after the terminal closes. SIGINT lets ffmpeg finish the file.
+  systemd-run --user -q --collect --unit="$UNIT" -p KillSignal=SIGINT -p SuccessExitStatus=255 \
+    -p "ExecStopPost=-/usr/bin/env notify-send meet-rec 'Recording ended'" \
+    "$(command -v ffmpeg)" -nostdin -hide_banner -loglevel warning \
+    -thread_queue_size 4096 -use_wallclock_as_timestamps 1 -f pulse -i "$mic" \
+    -thread_queue_size 4096 -use_wallclock_as_timestamps 1 -f pulse -i "$out" \
+    -filter_complex "[0:a]aresample=async=1,asplit[me][m1];[1:a]aresample=async=1,asplit[others][m2];[m1][m2]amix=inputs=2:normalize=0[all]" \
+    -map "[all]" -map "[me]" -map "[others]" -c:a libopus -b:a 96k \
+    -metadata creation_time="$(date -u +%FT%TZ)" \
+    -metadata:s:a:0 title=Everyone -metadata:s:a:1 title=Me -metadata:s:a:2 title=Others \
+    -flush_packets 1 "$file" || exit 1
+  sleep 1
+  if active; then
+    echo "Recording: $file"
+    echo "Mic: $mic"
+    echo "Output: ${out%.monitor}"
+  else
+    echo "Recording did not start:" >&2
+    journalctl --user -u "$UNIT" -n 10 --no-pager -o cat >&2
+    exit 1
+  fi
+}
+
+case "${1:-}" in
+  start) start ;;
+  stop)
+    active || { echo "Not recording."; exit 1; }
+    systemctl --user stop "$UNIT" && echo "Saved: $(latest)" ;;
+  status)
+    if active; then echo "Recording: $(latest)"; else echo "Not recording."; fi ;;
+  transcribe)
+    file="${2:-$(latest)}"
+    [ -n "$file" ] || { echo "No recording in $DIR" >&2; exit 1; }
+    if active && [ "$file" -ef "$(latest)" ]; then
+      echo "Still recording. Run: meet-rec stop" >&2; exit 1
+    fi
+    export OPENAI_KEY_FILE="${OPENAI_KEY_FILE:-}" ME="${ME:-Me}" OTHERS="${OTHERS:-Others}"
+    exec "$(dirname "$(readlink -f "$0")")/meet-rec-transcribe" "$file" ;;
+  *) usage; exit 1 ;;
+esac

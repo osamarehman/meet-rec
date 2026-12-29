@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>meet-rec: record and transcribe Google Meet on Linux</title>
+<meta name="description" content="Record Google Meet, Zoom or any call on Linux from the terminal. meet-rec saves your mic and the computer's sound as separate tracks, then writes a transcript with speaker names and timestamps. No bot, no extension.">
+<meta name="keywords" content="record google meet linux, record zoom call linux, record system audio and microphone linux, pipewire record call, meeting transcript linux, transcribe meeting openai, google meet transcript free, ffmpeg record mic and desktop audio, Bazzite, Fedora, Ubuntu">
+<link rel="canonical" href="https://osamarehman.github.io/meet-rec/">
+<meta name="robots" content="index, follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="meet-rec: record and transcribe Google Meet on Linux">
+<meta property="og:description" content="Record Google Meet, Zoom or any call on Linux from the terminal. meet-rec saves your mic and the computer's sound as separate tracks, then writes a transcript with speaker names and timestamps. No bot, no extension.">
+<meta property="og:url" content="https://osamarehman.github.io/meet-rec/">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@500,700,900&display=swap">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "SoftwareSourceCode",
+   "name": "meet-rec",
+   "description": "Record calls on Linux as separate mic and system tracks and transcribe them with speaker labels and timestamps.",
+   "codeRepository": "https://github.com/osamarehman/meet-rec",
+   "programmingLanguage": [
+    "Bash",
+    "Python"
+   ],
+   "runtimePlatform": "Linux",
+   "license": "https://opensource.org/licenses/MIT",
+   "url": "https://osamarehman.github.io/meet-rec/"
+  },
+  {
+   "@type": "FAQPage",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "How do I record Google Meet on Linux without a paid plan?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Record the sound on your own computer. meet-rec saves your mic and what the computer plays, so it works with any Meet account and also with Zoom, Teams or a browser call. It records audio only, not video."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does a bot join the call?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. Nothing joins and nothing is installed in the browser. The other people get no automatic notice, so tell them you are recording. Many places require their consent."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How does it know who is speaking?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Your mic and the computer's sound are recorded as two tracks. Words on the mic track are yours, the rest belong to the others. Several people on the far side share one label."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is anything uploaded?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Not while recording. When you run meet-rec transcribe, the two voice tracks go to OpenAI with your own API key, and OpenAI bills you for usage."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Do I need headphones?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes, for a clean transcript. With speakers your mic picks up the others, and their words appear twice."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Which Linux systems does it work on?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "It needs systemd, ffmpeg, and PipeWire or PulseAudio. It was tested on Bazzite, which is Fedora Atomic, with PipeWire."
+     }
+    }
+   ]
+  }
+ ]
+}
+</script>
+<style>
+:root {
+  --bg: #0f1113; --surface: #16191c; --line: #272c31;
+  --text: #e9ebed; --muted: #a2abb3; --accent: #ff7a66; --on-accent: #240a05;
+  --sans: "Satoshi", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  --s1: 8px; --s2: 16px; --s3: 24px; --s4: 40px; --s5: 72px; --r: 6px;
+}
+@media (prefers-color-scheme: light) {
+  :root { --bg: #f6f5f1; --surface: #ffffff; --line: #d9d6cd; --text: #16181a; --muted: #555d65; --accent: #b0341f; --on-accent: #ffffff; }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--text); font: 500 17px/1.6 var(--sans); }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 var(--s3); }
+header.top { display: flex; justify-content: space-between; align-items: center; padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+.name { font: 700 18px var(--mono); color: var(--text); text-decoration: none; }
+.name span { color: var(--accent); }
+nav a { margin-left: var(--s3); color: var(--muted); text-decoration: none; font-size: 15px; }
+nav a:hover { color: var(--text); }
+.hero { display: grid; grid-template-columns: 7fr 5fr; gap: var(--s4); padding: var(--s5) 0 var(--s4); align-items: start; }
+h1 { font: 900 clamp(34px, 5.2vw, 58px)/1.05 var(--sans); letter-spacing: -0.02em; margin: 0 0 var(--s3); }
+.lead { font-size: 20px; color: var(--muted); max-width: 34em; margin: 0 0 var(--s3); }
+.btn { display: inline-block; background: var(--accent); color: var(--on-accent); font-weight: 700; padding: 12px 20px; border-radius: var(--r); text-decoration: none; margin-right: var(--s2); }
+.btn:focus-visible { outline-offset: 4px; }
+pre, code { font-family: var(--mono); font-size: 14.5px; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s2); overflow-x: auto; margin: var(--s2) 0; line-height: 1.55; }
+p code, li code, td code { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+section { padding: var(--s4) 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 3fr 9fr; gap: var(--s4); }
+h2 { font: 700 24px/1.2 var(--sans); margin: 0; letter-spacing: -0.01em; }
+section > div > :first-child { margin-top: 0; }
+table { width: 100%; border-collapse: collapse; font-size: 16px; }
+th, td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 700 13px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+ol, ul { padding-left: 1.2em; margin: 0 0 var(--s2); }
+li { margin-bottom: 6px; }
+details { border-bottom: 1px solid var(--line); padding: 12px 0; }
+summary { font-weight: 700; cursor: pointer; }
+details p { color: var(--muted); margin: 8px 0 0; }
+footer { border-top: 1px solid var(--line); padding: var(--s3) 0 var(--s4); color: var(--muted); font-size: 15px; }
+@media (max-width: 760px) {
+  .hero, section { grid-template-columns: 1fr; gap: var(--s3); }
+  .hero { padding-top: var(--s4); }
+    nav a { margin-left: var(--s2); }
+}
+.hero > *, section > * { min-width: 0; }
+.sheet { margin-top: var(--s2); border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.sheet .cap { padding: 10px var(--s2); border-bottom: 1px solid var(--line); font: 500 13px var(--mono); color: var(--muted); }
+.sheet dl { margin: 0; padding: var(--s2); display: grid; grid-template-columns: auto 1fr; gap: 10px var(--s2); }
+.sheet dt { font: 500 13px/1.8 var(--mono); color: var(--muted); }
+.sheet dd { margin: 0; font-size: 16px; line-height: 1.5; }
+.sheet b { color: var(--accent); }
+.tracks { width: 100%; max-width: 640px; height: auto; display: block; margin-bottom: var(--s3); }
+.tracks text { fill: var(--text); font: 700 14px var(--mono); }
+.tracks .m { fill: var(--muted); font: 500 12.5px var(--mono); }
+.tracks .rail { stroke: var(--line); stroke-width: 1; }
+.tracks .me { fill: var(--accent); }
+.tracks .ot { fill: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="name" href="https://osamarehman.github.io/meet-rec/">meet<span>-</span>rec</a>
+  <nav aria-label="Page"><a href="#install">Install</a><a href="#limits">Limits</a><a href="#faq">FAQ</a><a href="https://github.com/osamarehman/meet-rec">GitHub</a></nav>
+</header>
+<main>
+<div class="hero">
+  <div>
+    <h1>Record and transcribe Google Meet on Linux</h1>
+    <p class="lead">One command records your mic and the computer's sound as separate tracks. Another writes down who said what, with the clock time. It works with any call app, and no bot joins the call.</p>
+    <a class="btn" href="#install">Install</a>
+    <a href="https://github.com/osamarehman/meet-rec">Source on GitHub</a>
+<pre><code>meet-rec start
+meet-rec stop
+meet-rec transcribe</code></pre>
+  </div>
+  <aside class="sheet" aria-label="Example transcript">
+    <div class="cap">Example transcript, made-up call</div>
+    <dl>
+      <dt>14:00:39</dt><dd><b>Me:</b> Hi, can you hear me?</dd>
+      <dt>14:00:41</dt><dd>Others: Yes, loud and clear.</dd>
+      <dt>14:00:44</dt><dd><b>Me:</b> Good. I'm recording this so I don't have to take notes. Is that okay with you?</dd>
+      <dt>14:00:50</dt><dd>Others: Sure, go ahead. Can you send me the text after?</dd>
+      <dt>14:00:55</dt><dd><b>Me:</b> Yes, a few minutes after we finish.</dd>
+    </dl>
+  </aside>
+</div>
+
+<section id="tracks">
+  <h2>Three tracks, one file</h2>
+  <div>
+    <svg class="tracks" viewBox="0 0 640 170" role="img" aria-label="Diagram: three synced tracks. Track 1 holds everyone, track 2 holds your mic, track 3 holds the computer's sound. The speakers take turns.">
+<text x="0" y="34">1 mix</text><text x="0" y="89">2 mic</text><text x="0" y="144">3 computer</text>
+<path class="rail" d="M120 30H636M120 85H636M120 140H636"/>
+<rect class="me" x="120" y="25" width="4" height="10" rx="1"/><rect class="me" x="127" y="24" width="4" height="12" rx="1"/><rect class="me" x="134" y="26.5" width="4" height="7" rx="1"/><rect class="me" x="141" y="21" width="4" height="18" rx="1"/><rect class="me" x="148" y="19" width="4" height="22" rx="1"/><rect class="me" x="155" y="20.5" width="4" height="19" rx="1"/><rect class="me" x="162" y="25.5" width="4" height="9" rx="1"/><rect class="me" x="169" y="22.5" width="4" height="15" rx="1"/><rect class="me" x="176" y="23" width="4" height="14" rx="1"/><rect class="me" x="183" y="27" width="4" height="6" rx="1"/><rect class="me" x="330" y="23.5" width="4" height="13" rx="1"/><rect class="me" x="337" y="22.5" width="4" height="15" rx="1"/><rect class="me" x="344" y="25" width="4" height="10" rx="1"/><rect class="me" x="351" y="19.5" width="4" height="21" rx="1"/><rect class="me" x="358" y="17.5" width="4" height="25" rx="1"/><rect class="me" x="365" y="19" width="4" height="22" rx="1"/><rect class="me" x="372" y="24" width="4" height="12" rx="1"/><rect class="me" x="379" y="21" width="4" height="18" rx="1"/><rect class="me" x="386" y="21.5" width="4" height="17" rx="1"/><rect class="me" x="393" y="25.5" width="4" height="9" rx="1"/><rect class="me" x="400" y="21.5" width="4" height="17" rx="1"/><rect class="me" x="407" y="21" width="4" height="18" rx="1"/><rect class="me" x="414" y="24" width="4" height="12" rx="1"/><rect class="me" x="560" y="23.5" width="4" height="13" rx="1"/><rect class="me" x="567" y="22.5" width="4" height="15" rx="1"/><rect class="me" x="574" y="25" width="4" height="10" rx="1"/><rect class="me" x="581" y="19.5" width="4" height="21" rx="1"/><rect class="me" x="588" y="17.5" width="4" height="25" rx="1"/><rect class="me" x="595" y="19" width="4" height="22" rx="1"/><rect class="me" x="602" y="24" width="4" height="12" rx="1"/><rect class="me" x="609" y="21" width="4" height="18" rx="1"/><rect class="me" x="616" y="21.5" width="4" height="17" rx="1"/><rect class="me" x="623" y="25.5" width="4" height="9" rx="1"/><rect class="ot" x="200" y="19.5" width="4" height="21" rx="1"/><rect class="ot" x="207" y="18.5" width="4" height="23" rx="1"/><rect class="ot" x="214" y="21" width="4" height="18" rx="1"/><rect class="ot" x="221" y="27" width="4" height="6" rx="1"/><rect class="ot" x="228" y="25" width="4" height="10" rx="1"/><rect class="ot" x="235" y="26.5" width="4" height="7" rx="1"/><rect class="ot" x="242" y="20" width="4" height="20" rx="1"/><rect class="ot" x="249" y="17" width="4" height="26" rx="1"/><rect class="ot" x="256" y="17.5" width="4" height="25" rx="1"/><rect class="ot" x="263" y="21.5" width="4" height="17" rx="1"/><rect class="ot" x="270" y="17.5" width="4" height="25" rx="1"/><rect class="ot" x="277" y="17" width="4" height="26" rx="1"/><rect class="ot" x="284" y="20" width="4" height="20" rx="1"/><rect class="ot" x="291" y="26.5" width="4" height="7" rx="1"/><rect class="ot" x="298" y="25" width="4" height="10" rx="1"/><rect class="ot" x="305" y="27" width="4" height="6" rx="1"/><rect class="ot" x="312" y="21" width="4" height="18" rx="1"/><rect class="ot" x="319" y="18.5" width="4" height="23" rx="1"/><rect class="ot" x="430" y="19.5" width="4" height="21" rx="1"/><rect class="ot" x="437" y="18.5" width="4" height="23" rx="1"/><rect class="ot" x="444" y="21" width="4" height="18" rx="1"/><rect class="ot" x="451" y="27" width="4" height="6" rx="1"/><rect class="ot" x="458" y="25" width="4" height="10" rx="1"/><rect class="ot" x="465" y="26.5" width="4" height="7" rx="1"/><rect class="ot" x="472" y="20" width="4" height="20" rx="1"/><rect class="ot" x="479" y="17" width="4" height="26" rx="1"/><rect class="ot" x="486" y="17.5" width="4" height="25" rx="1"/><rect class="ot" x="493" y="21.5" width="4" height="17" rx="1"/><rect class="ot" x="500" y="17.5" width="4" height="25" rx="1"/><rect class="ot" x="507" y="17" width="4" height="26" rx="1"/><rect class="ot" x="514" y="20" width="4" height="20" rx="1"/><rect class="ot" x="521" y="26.5" width="4" height="7" rx="1"/><rect class="ot" x="528" y="25" width="4" height="10" rx="1"/><rect class="ot" x="535" y="27" width="4" height="6" rx="1"/><rect class="ot" x="542" y="21" width="4" height="18" rx="1"/><rect class="ot" x="549" y="18.5" width="4" height="23" rx="1"/><rect class="me" x="120" y="80" width="4" height="10" rx="1"/><rect class="me" x="127" y="79" width="4" height="12" rx="1"/><rect class="me" x="134" y="81.5" width="4" height="7" rx="1"/><rect class="me" x="141" y="76" width="4" height="18" rx="1"/><rect class="me" x="148" y="74" width="4" height="22" rx="1"/><rect class="me" x="155" y="75.5" width="4" height="19" rx="1"/><rect class="me" x="162" y="80.5" width="4" height="9" rx="1"/><rect class="me" x="169" y="77.5" width="4" height="15" rx="1"/><rect class="me" x="176" y="78" width="4" height="14" rx="1"/><rect class="me" x="183" y="82" width="4" height="6" rx="1"/><rect class="me" x="330" y="78.5" width="4" height="13" rx="1"/><rect class="me" x="337" y="77.5" width="4" height="15" rx="1"/><rect class="me" x="344" y="80" width="4" height="10" rx="1"/><rect class="me" x="351" y="74.5" width="4" height="21" rx="1"/><rect class="me" x="358" y="72.5" width="4" height="25" rx="1"/><rect class="me" x="365" y="74" width="4" height="22" rx="1"/><rect class="me" x="372" y="79" width="4" height="12" rx="1"/><rect class="me" x="379" y="76" width="4" height="18" rx="1"/><rect class="me" x="386" y="76.5" width="4" height="17" rx="1"/><rect class="me" x="393" y="80.5" width="4" height="9" rx="1"/><rect class="me" x="400" y="76.5" width="4" height="17" rx="1"/><rect class="me" x="407" y="76" width="4" height="18" rx="1"/><rect class="me" x="414" y="79" width="4" height="12" rx="1"/><rect class="me" x="560" y="78.5" width="4" height="13" rx="1"/><rect class="me" x="567" y="77.5" width="4" height="15" rx="1"/><rect class="me" x="574" y="80" width="4" height="10" rx="1"/><rect class="me" x="581" y="74.5" width="4" height="21" rx="1"/><rect class="me" x="588" y="72.5" width="4" height="25" rx="1"/><rect class="me" x="595" y="74" width="4" height="22" rx="1"/><rect class="me" x="602" y="79" width="4" height="12" rx="1"/><rect class="me" x="609" y="76" width="4" height="18" rx="1"/><rect class="me" x="616" y="76.5" width="4" height="17" rx="1"/><rect class="me" x="623" y="80.5" width="4" height="9" rx="1"/><rect class="ot" x="200" y="129.5" width="4" height="21" rx="1"/><rect class="ot" x="207" y="128.5" width="4" height="23" rx="1"/><rect class="ot" x="214" y="131" width="4" height="18" rx="1"/><rect class="ot" x="221" y="137" width="4" height="6" rx="1"/><rect class="ot" x="228" y="135" width="4" height="10" rx="1"/><rect class="ot" x="235" y="136.5" width="4" height="7" rx="1"/><rect class="ot" x="242" y="130" width="4" height="20" rx="1"/><rect class="ot" x="249" y="127" width="4" height="26" rx="1"/><rect class="ot" x="256" y="127.5" width="4" height="25" rx="1"/><rect class="ot" x="263" y="131.5" width="4" height="17" rx="1"/><rect class="ot" x="270" y="127.5" width="4" height="25" rx="1"/><rect class="ot" x="277" y="127" width="4" height="26" rx="1"/><rect class="ot" x="284" y="130" width="4" height="20" rx="1"/><rect class="ot" x="291" y="136.5" width="4" height="7" rx="1"/><rect class="ot" x="298" y="135" width="4" height="10" rx="1"/><rect class="ot" x="305" y="137" width="4" height="6" rx="1"/><rect class="ot" x="312" y="131" width="4" height="18" rx="1"/><rect class="ot" x="319" y="128.5" width="4" height="23" rx="1"/><rect class="ot" x="430" y="129.5" width="4" height="21" rx="1"/><rect class="ot" x="437" y="128.5" width="4" height="23" rx="1"/><rect class="ot" x="444" y="131" width="4" height="18" rx="1"/><rect class="ot" x="451" y="137" width="4" height="6" rx="1"/><rect class="ot" x="458" y="135" width="4" height="10" rx="1"/><rect class="ot" x="465" y="136.5" width="4" height="7" rx="1"/><rect class="ot" x="472" y="130" width="4" height="20" rx="1"/><rect class="ot" x="479" y="127" width="4" height="26" rx="1"/><rect class="ot" x="486" y="127.5" width="4" height="25" rx="1"/><rect class="ot" x="493" y="131.5" width="4" height="17" rx="1"/><rect class="ot" x="500" y="127.5" width="4" height="25" rx="1"/><rect class="ot" x="507" y="127" width="4" height="26" rx="1"/><rect class="ot" x="514" y="130" width="4" height="20" rx="1"/><rect class="ot" x="521" y="136.5" width="4" height="7" rx="1"/><rect class="ot" x="528" y="135" width="4" height="10" rx="1"/><rect class="ot" x="535" y="137" width="4" height="6" rx="1"/><rect class="ot" x="542" y="131" width="4" height="18" rx="1"/><rect class="ot" x="549" y="128.5" width="4" height="23" rx="1"/>
+</svg>
+    <p>Your voice comes from the mic and the other voices come from the computer, so the transcript does not have to guess which words are yours. The file name holds the start time. Recording continues if you close the terminal.</p>
+  </div>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+  <div>
+    <p>Needs Linux with systemd and PipeWire or PulseAudio, plus <code>ffmpeg</code>, <code>curl</code> and <code>python3</code>. No root.</p>
+<pre><code>git clone https://github.com/osamarehman/meet-rec.git
+cd meet-rec
+./install.sh</code></pre>
+    <p>Transcripts need an OpenAI API key. Point <code>OPENAI_KEY_FILE</code> at it in <code>~/.config/meet-rec.conf</code>, where you can also set the mic, the folder and the names.</p>
+  </div>
+</section>
+
+<section id="transcript">
+  <h2>From sound to text</h2>
+  <div>
+    <ol>
+      <li>Each voice track is cut at pauses, about every five minutes.</li>
+      <li>Silent parts are skipped, because speech models tend to invent words for silence.</li>
+      <li>The parts go to OpenAI at the same time, then get merged by time into one Markdown file next to the recording.</li>
+    </ol>
+    <p>A meeting of 14 minutes 35 seconds took 2 minutes 23 seconds.</p>
+  </div>
+</section>
+
+<section id="limits">
+  <h2>Limits</h2>
+  <div>
+    <ul>
+      <li>Audio only, no video.</li>
+      <li>All computer sound is recorded, including music and notifications.</li>
+      <li>Keep the same output device during the call. Sound moved to another device is not recorded.</li>
+      <li>Two people on the far side are not told apart.</li>
+      <li>It is a machine transcript. Check names and numbers before you rely on them.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="faq">
+  <h2>Questions</h2>
+  <div>
+<details open>
+<summary>How do I record Google Meet on Linux without a paid plan?</summary>
+<p>Record the sound on your own computer. meet-rec saves your mic and what the computer plays, so it works with any Meet account and also with Zoom, Teams or a browser call. It records audio only, not video.</p>
+</details>
+<details>
+<summary>Does a bot join the call?</summary>
+<p>No. Nothing joins and nothing is installed in the browser. The other people get no automatic notice, so tell them you are recording. Many places require their consent.</p>
+</details>
+<details>
+<summary>How does it know who is speaking?</summary>
+<p>Your mic and the computer's sound are recorded as two tracks. Words on the mic track are yours, the rest belong to the others. Several people on the far side share one label.</p>
+</details>
+<details>
+<summary>Is anything uploaded?</summary>
+<p>Not while recording. When you run meet-rec transcribe, the two voice tracks go to OpenAI with your own API key, and OpenAI bills you for usage.</p>
+</details>
+<details>
+<summary>Do I need headphones?</summary>
+<p>Yes, for a clean transcript. With speakers your mic picks up the others, and their words appear twice.</p>
+</details>
+<details>
+<summary>Which Linux systems does it work on?</summary>
+<p>It needs systemd, ffmpeg, and PipeWire or PulseAudio. It was tested on Bazzite, which is Fedora Atomic, with PipeWire.</p>
+</details>
+  </div>
+</section>
+</main>
+<footer>meet-rec is MIT licensed. <a href="https://github.com/osamarehman/meet-rec">Source, issues and settings reference on GitHub</a>.</footer>
+</div>
+</body>
+</html>

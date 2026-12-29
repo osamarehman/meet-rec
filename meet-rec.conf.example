@@ -1,0 +1,14 @@
+# Copy to ~/.config/meet-rec.conf. Every line is optional.
+
+# Where recordings go.
+#DIR="$HOME/Videos/Meetings"
+
+# Mic to record. Empty uses the system default. List names: pactl list short sources
+#MIC=""
+
+# Names shown in the transcript.
+#ME="Me"
+#OTHERS="Others"
+
+# A file that contains your OpenAI key. The OPENAI_API_KEY variable also works.
+#OPENAI_KEY_FILE="$HOME/.config/openai-key"

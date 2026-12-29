@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Transcribe a meet-rec recording with OpenAI and write one timestamped Markdown file.
+
+The mic and the computer's sound are separate tracks, so who said what comes from
+the recording and not from a model's guess. Needs ffmpeg and curl.
+"""
+import concurrent.futures as cf
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+URL = "https://api.openai.com/v1/audio/transcriptions"
+MODEL = "gpt-4o-transcribe-diarize"
+PART = 300        # seconds per upload; long uploads can time out
+JOIN_GAP = 15     # same speaker within this many seconds stays in one paragraph
+SILENT_DB = -60   # parts quieter than this are skipped; models invent text for silence
+
+
+def run(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+
+
+def api_key():
+    text = os.environ.get("OPENAI_API_KEY", "")
+    path = os.environ.get("OPENAI_KEY_FILE", "")
+    if not text and path:
+        with open(os.path.expanduser(path)) as f:
+            text = f.read()
+    m = re.search(r"sk-[A-Za-z0-9_-]{20,}", text)
+    if not m:
+        sys.exit("No OpenAI key. Set OPENAI_API_KEY, or OPENAI_KEY_FILE in ~/.config/meet-rec.conf")
+    return m[0]
+
+
+def split(track, length, tmp, name):
+    """Cut a track at the pauses nearest to every PART seconds. Returns (start, file) pairs."""
+    log = run("ffmpeg", "-hide_banner", "-i", track, "-af", "silencedetect=n=-45dB:d=0.7", "-f", "null", "-").stderr
+    pauses = [(float(a) + float(b)) / 2 for a, b in
+              re.findall(r"silence_start: ([\d.]+).*?silence_end: ([\d.]+)", log, re.S)]
+    cuts = [0.0]
+    while length - cuts[-1] > PART * 1.4:
+        goal = cuts[-1] + PART
+        near = [p for p in pauses if abs(p - goal) < PART * 0.4]
+        cuts.append(min(near, key=lambda p: abs(p - goal)) if near else goal)
+    cuts.append(length)
+    parts = []
+    for i, (a, b) in enumerate(zip(cuts, cuts[1:])):
+        out = os.path.join(tmp, f"{name}{i}.ogg")
+        r = run("ffmpeg", "-hide_banner", "-y", "-ss", str(a), "-t", str(b - a), "-i", track,
+                "-af", "volumedetect", "-c:a", "libopus", "-b:a", "40k", out)
+        peak = re.search(r"max_volume: (-?[\d.]+)", r.stderr)
+        if r.returncode:
+            sys.exit(f"ffmpeg could not cut {track} at {a:.0f} s:\n{r.stderr.strip()[-500:]}")
+        if not peak or float(peak[1]) > SILENT_DB:
+            parts.append((a, out))
+    return parts
+
+
+def transcribe(path, key):
+    error = ""
+    for _ in range(3):
+        r = subprocess.run(
+            ["curl", "-sS", "-m", "400", "-K", "-", URL, "-F", f"file=@{path}",
+             "--form-string", f"model={MODEL}", "--form-string", "response_format=diarized_json",
+             "--form-string", "chunking_strategy=auto"],
+            input=f'header = "Authorization: Bearer {key}"\n', capture_output=True, text=True)
+        try:
+            data = json.loads(r.stdout)
+        except ValueError:
+            error = r.stderr.strip() or "unreadable answer"
+            continue
+        if "segments" in data:
+            return data["segments"]
+        error = str((data.get("error") or {}).get("message", "unknown error"))
+    raise RuntimeError(re.sub(r"sk-\S+", "<key>", error))
+
+
+def main():
+    src = sys.argv[1]
+    out = os.path.splitext(src)[0] + " transcript.md"
+    if os.path.exists(out):
+        sys.exit(f"Already exists, not overwritten: {out}")
+    key = api_key()
+    names = [(1, os.environ.get("ME") or "Me"), (2, os.environ.get("OTHERS") or "Others")]
+    probe = run("ffprobe", "-v", "error", "-show_entries", "format=duration:format_tags=creation_time", "-of", "json", src)
+    try:
+        info = json.loads(probe.stdout)["format"]
+        length = float(info["duration"])
+    except (ValueError, KeyError):
+        sys.exit(f"Cannot read {src}: {probe.stderr.strip()}")
+    stamp = info.get("tags", {}).get("creation_time")
+    began = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone() if stamp else None
+
+    rows = []
+    with tempfile.TemporaryDirectory() as tmp, cf.ThreadPoolExecutor(6) as pool:
+        jobs = {}
+        for index, name in names:
+            track = os.path.join(tmp, f"track{index}.ogg")
+            r = run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", src,
+                    "-map", f"0:a:{index}", "-ac", "1", "-c:a", "libopus", "-b:a", "64k", track)
+            if r.returncode:
+                sys.exit(f"Track {index + 1} is missing. Is this a meet-rec file?\n{r.stderr.strip()}")
+            for start, part in split(track, length, tmp, f"part{index}-"):
+                jobs[pool.submit(transcribe, part, key)] = (start, name)
+        print(f"Transcribing {len(jobs)} parts...", file=sys.stderr)
+        failed = []
+        for job in cf.as_completed(jobs):
+            start, name = jobs[job]
+            try:
+                rows += [(start + s["start"], name, s["text"].strip()) for s in job.result() if s["text"].strip()]
+            except RuntimeError as e:
+                failed.append(f"{name} from {int(start) // 60:02d}:{int(start) % 60:02d}: {e}")
+                rows.append((start, name, "[PART MISSING: transcription failed from here]"))
+    if len(failed) == len(jobs):
+        sys.exit("Nothing written. " + ("\n".join(sorted(failed)) or "The recording is silent."))
+    if failed:
+        out = os.path.splitext(src)[0] + " transcript INCOMPLETE.md"
+
+    turns = []
+    for at, name, text in sorted(rows, key=lambda r: r[0]):
+        if turns and turns[-1]["name"] == name and at - turns[-1]["last"] < JOIN_GAP:
+            turns[-1]["text"] += " " + text
+            turns[-1]["last"] = at
+        else:
+            turns.append({"at": at, "name": name, "text": text, "last": at})
+
+    lines = ["# Meeting transcript", ""]
+    if began:
+        lines.append(f"Recording started {began:%Y-%m-%d %H:%M:%S %Z}, length {int(length) // 60}:{int(length) % 60:02d}.")
+    lines += [f"Audio: {os.path.basename(src)}", "Machine transcript, not checked by a person.", ""]
+    for t in turns:
+        s = int(t["at"])
+        clock = f"{began + dt.timedelta(seconds=s):%H:%M:%S} " if began else ""
+        lines += [f"**{clock}[{s // 60:02d}:{s % 60:02d}] {t['name']}:** {t['text']}", ""]
+    with open(out, "w") as f:
+        f.write("\n".join(lines))
+    print(f"Saved: {out}")
+    if failed:
+        sys.exit("These parts failed and are marked in the text:\n" + "\n".join(sorted(failed)))
+
+
+if __name__ == "__main__":
+    main()
