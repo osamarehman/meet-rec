@@ -14,6 +14,7 @@ meet-rec status
 meet-rec stop
 meet-rec transcribe            # the newest recording
 meet-rec transcribe file.mka   # a specific one
+meet-rec transcribe --best     # for calls where every word matters
 ```
 
 Recordings go to `~/Videos/Meetings`, named by start time: `Meet 2026-01-15 14-00-00.mka`. The transcript is saved next to the recording as Markdown.
@@ -39,6 +40,18 @@ And a transcript with clock time and position in the recording (made-up example)
 
 **14:00:41 [00:41] Others:** Yes, loud and clear.
 ```
+
+## High-stakes calls
+
+`meet-rec transcribe --best` does three things more than the normal run:
+
+1. A second model, `gpt-transcribe`, hears every part too.
+2. A reasoning model, `gpt-6.3-astra`, compares both versions, fixes mishearings and restores lines the first model lost.
+3. Names, numbers and commitments it is unsure about are listed at the top with their time, so you know where to listen again.
+
+Set `KEYWORDS` to the names and terms you expect. In one test with a made-up call, three unusual names were still wrong without it and right with it.
+
+The result is saved as `... transcript BEST.md`. A normal transcript of the same call is left alone. It costs more and takes longer. Read the "Listen to these again" list before you rely on the text, and check anything critical against the audio.
 
 ## Requirements
 
@@ -67,11 +80,12 @@ Edit `~/.config/meet-rec.conf`. Every line is optional.
 | `DIR` | `~/Videos/Meetings` | Where recordings go |
 | `MIC` | system default | Mic name from `pactl list short sources` |
 | `ME`, `OTHERS` | `Me`, `Others` | Names in the transcript |
+| `KEYWORDS` | empty | Names and terms for `--best`, separated by commas |
 | `OPENAI_KEY_FILE` | empty | File that contains your key. `OPENAI_API_KEY` works too. |
 
 ## Privacy
 
-Recording is local. Nothing is uploaded until you run `meet-rec transcribe`, which sends tracks 2 and 3 to OpenAI.
+Recording is local. Nothing is uploaded until you run `meet-rec transcribe`, which sends tracks 2 and 3 to OpenAI. With `--best` it also sends the text and your `KEYWORDS`.
 
 ## Limits
 
@@ -80,6 +94,8 @@ Recording is local. Nothing is uploaded until you run `meet-rec transcribe`, whi
 - Keep the same output device during the call. Sound moved to another device is not recorded.
 - Everyone on the far side shares one label. Two remote speakers are not told apart.
 - Audio only, no video.
+- OpenAI plans to shut down `gpt-4o-transcribe-diarize` on February 26, 2027. Both modes use it for the times, so `transcribe` needs an update before then. Recording is not affected.
+- The normal run can lose a whole line. `--best` is there to catch that.
 - It is a machine transcript. Names, numbers and technical words can be wrong, and times can be off by a few seconds.
 
 ## How transcription works

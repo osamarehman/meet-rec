@@ -9,7 +9,7 @@ MIC=""
 [ -r "$CONF" ] && . "$CONF"
 UNIT=meet-rec
 
-usage() { echo "Usage: meet-rec start | stop | status | transcribe [file]"; }
+usage() { echo "Usage: meet-rec start | stop | status | transcribe [--best] [file]"; }
 active() { systemctl --user is-active -q "$UNIT"; }
 latest() {
   local f newest=""
@@ -62,12 +62,21 @@ case "${1:-}" in
   status)
     if active; then echo "Recording: $(latest)"; else echo "Not recording."; fi ;;
   transcribe)
-    file="${2:-$(latest)}"
+    shift
+    best=() file=""
+    for arg; do
+      case "$arg" in
+        --best) best=(--best) ;;
+        -*) usage; exit 1 ;;
+        *) file="$arg" ;;
+      esac
+    done
+    [ -n "$file" ] || file=$(latest)
     [ -n "$file" ] || { echo "No recording in $DIR" >&2; exit 1; }
     if active && [ "$file" -ef "$(latest)" ]; then
       echo "Still recording. Run: meet-rec stop" >&2; exit 1
     fi
-    export OPENAI_KEY_FILE="${OPENAI_KEY_FILE:-}" ME="${ME:-Me}" OTHERS="${OTHERS:-Others}"
-    exec "$(dirname "$(readlink -f "$0")")/meet-rec-transcribe" "$file" ;;
+    export OPENAI_KEY_FILE="${OPENAI_KEY_FILE:-}" ME="${ME:-Me}" OTHERS="${OTHERS:-Others}" KEYWORDS="${KEYWORDS:-}"
+    exec "$(dirname "$(readlink -f "$0")")/meet-rec-transcribe" "${best[@]}" "$file" ;;
   *) usage; exit 1 ;;
 esac

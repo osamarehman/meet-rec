@@ -12,3 +12,6 @@
 
 # A file that contains your OpenAI key. The OPENAI_API_KEY variable also works.
 #OPENAI_KEY_FILE="$HOME/.config/openai-key"
+
+# Names and terms that come up in your calls, separated by commas. Used by transcribe --best.
+#KEYWORDS="Acme, Kubernetes, Siobhan"
