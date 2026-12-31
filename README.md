@@ -116,6 +116,10 @@ A meeting of 14 minutes 35 seconds took 2 minutes 23 seconds.
 
 Recordings and settings are kept.
 
+## Who built this
+
+I'm Usama Rehman, an independent systems and AI engineer. I build custom CRMs, AI phone agents and coded automations, deploy each one on its own server and stay on to run it. If you want your calls recorded, transcribed and sent into your CRM automatically, [start a project](https://www.usamarehman.dev/#contact).
+
 ## License
 
 MIT
